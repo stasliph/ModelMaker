@@ -22,7 +22,7 @@ function varargout = ModelMaker(varargin)
 
 % Edit the above text to modify the response to help ModelMaker
 
-% Last Modified by GUIDE v2.5 20-Mar-2026 21:54:22
+% Last Modified by GUIDE v2.5 21-Mar-2026 16:10:16
 
 % Begin initialization code - DO NOT EDIT
 gui_Singleton = 1;
@@ -195,11 +195,44 @@ title(h,sprintf('Data for %s at different %s values',req_var,seg_var));
 
 
 %seg_var  = FullData.Independ
-% --- Executes on button press in pb_SaveSettings.
-function pb_SaveSettings_Callback(hObject, eventdata, handles)
-% hObject    handle to pb_SaveSettings (see GCBO)
+% --- Executes on button press in pb_ModelToText.
+function pb_ModelToText_Callback(hObject, eventdata, handles)
+% hObject    handle to pb_ModelToText (see GCBO)
 % eventdata  reserved - to be defined in a future version of MATLAB
 % handles    structure with handles and user data (see GUIDATA)
+
+FullData = handles.MainModel_str.UserData;
+
+strt_path = mfilename('fullpath');
+strt_path(end-9:end) = [];
+
+fid = fopen([strt_path,'ModelEquations.txt'],'a+');
+
+model_string = [FullData.Param_To_Model{1},' = '];
+
+ModelTerms = FullData.ModelTerms;
+
+for i1=1:length(FullData.X)
+    nm = ['X',num2str(i1)];
+    ModelTerms = strrep(ModelTerms,nm,FullData.X{i1});
+end
+
+for i1= 1:length(ModelTerms)
+    if i1 < length(ModelTerms)
+        model_string = [model_string, [num2str(FullData.coeffs(i1)),' * ',ModelTerms{i1},' + ']];
+    else
+        model_string = [model_string, [num2str(FullData.coeffs(i1)),' * ',ModelTerms{i1}]];
+    end
+end
+
+
+fprintf(fid,'%s\n',model_string);
+fclose(fid);
+
+    
+
+
+
 
 
 % --- Executes on button press in pb_CalcModel.
@@ -245,7 +278,7 @@ FullData.X = X;
 
 res = Calculate_Model_Coeffs(Data_for_analysis,X,handles.lb_modeling_terms.String,handles.pu_y_model.String(handles.pu_y_model.Value));
 
-handles.lb_modeling_coeff.String = num2str(res);
+handles.lb_modeling_coeff.String = cellstr(num2str(res));
 handles.lb_modeling_coeff.Value  = 1;
 FullData.coeffs = res;
 
@@ -258,12 +291,76 @@ function pb_ExportModel_Callback(hObject, eventdata, handles)
 % eventdata  reserved - to be defined in a future version of MATLAB
 % handles    structure with handles and user data (see GUIDATA)
 
+FullData = handles.MainModel_str.UserData;
+
+fname = mfilename('fullpath');
+fname(end-9:end)=[];
+
+b = sprintf('%s',datetime('now'));
+b = strrep(b,'-','_');
+b = strrep(b,':','_');
+b = strrep(b,' ','_');
+fname = [fname,'model_export_',b,'.mat'];
+save(fname,'FullData');
 
 % --- Executes on button press in pb_ImportModel.
 function pb_ImportModel_Callback(hObject, eventdata, handles)
 % hObject    handle to pb_ImportModel (see GCBO)
 % eventdata  reserved - to be defined in a future version of MATLAB
 % handles    structure with handles and user data (see GUIDATA)
+
+strt_path = mfilename('fullpath');
+strt_path(end-9:end)=[];
+
+[fname,pname] = uigetfile([strt_path,'*.mat'],'Select Model');
+
+load([pname,fname]);
+
+a = who;
+if ~contains(a,'FullData')
+    errordlg('No valid model found');
+    return;
+end
+
+handles.MainModel_str.UserData = FullData;
+
+handles.lb_modeling_coeff.String = num2str(FullData.coeffs);
+handles.lb_modeling_coeff.Value  = 1;
+
+handles.lb_modeling_terms.String = FullData.ModelTerms;
+handles.lb_modeling_terms.Value  = 1;
+
+fldnms = fieldnames(FullData.Data);
+
+%assign the data:
+
+handles.pu_independent_var.String = fldnms;
+handles.pu_independent_var.Value  = find(contains(fldnms,FullData.independent_Var{1}));
+
+ind_vals = unique(FullData.Data.(FullData.independent_Var{1}));
+
+handles.pu_independent_val.String = num2str(ind_vals);
+handles.pu_independent_var.Value  = find(ind_vals == str2num(FullData.independent_Val{1}));
+
+handles.pu_y_model.String = fldnms;
+handles.pu_y_model.Value  = find(contains(fldnms,FullData.Param_To_Model{1}));
+
+handles.pb_PlotRawData.Enable = 'On';
+
+
+for i1 = 1:5
+    cont_name = ['pu_x',num2str(i1)];
+    handles.(cont_name).String = fldnms;
+    handles.(cont_name).Value  = 1;
+end
+
+for i1 = 1:length(FullData.X)
+    cont_name = ['pu_x',num2str(i1)];
+    handles.(cont_name).Value = find(contains(fldnms,FullData.X{i1}));
+    
+end
+
+
 
 
 % --- Executes on selection change in pu_y_model.
@@ -608,3 +705,17 @@ function lb_modeling_coeff_ButtonDownFcn(hObject, eventdata, handles)
 % hObject    handle to lb_modeling_coeff (see GCBO)
 % eventdata  reserved - to be defined in a future version of MATLAB
 % handles    structure with handles and user data (see GUIDATA)
+
+ind = hObject.Value;
+st  = hObject.String;
+
+str = inputdlg('Adjust Model Relation','Update Term',1,st(ind));
+
+st{ind} = str{1};
+hObject.String = st;
+FullData = handles.MainModel_str.UserData;
+FullData.coeffs(ind) = str2num(str{1});
+handles.MainModel_str.UserData = FullData;
+
+
+
